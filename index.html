@@ -1,0 +1,782 @@
+<!DOCTYPE html>
+<html lang="zh-CN" class="scroll-smooth">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AMM - 恒定乘积公式的灵魂</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+  <script src="https://unpkg.com/lucide@latest/dist/umd/lucide.js"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&family=Inter:wght@400;500;600;700;800;900&display=swap');
+    body { font-family:'Inter',sans-serif; background:#0a0a0f; color:#e2e8f0; }
+    .font-mono { font-family:'JetBrains Mono',monospace; }
+    .glow-cyan { text-shadow:0 0 20px rgba(0,240,255,.5),0 0 40px rgba(0,240,255,.2); }
+    .border-glow { border:1px solid rgba(0,240,255,.2); box-shadow:0 0 15px rgba(0,240,255,.05),inset 0 0 15px rgba(0,240,255,.02); }
+    .border-glow-purple { border:1px solid rgba(168,85,247,.25); box-shadow:0 0 15px rgba(168,85,247,.05); }
+    .border-glow-green { border:1px solid rgba(34,197,94,.25); box-shadow:0 0 15px rgba(34,197,94,.05); }
+    .card { background:linear-gradient(135deg,rgba(15,15,25,.9),rgba(20,20,35,.9)); backdrop-filter:blur(10px); }
+    .grid-bg { background-image:linear-gradient(rgba(0,240,255,.03) 1px,transparent 1px),linear-gradient(90deg,rgba(0,240,255,.03) 1px,transparent 1px); background-size:40px 40px; }
+    .hero-gradient { background:radial-gradient(ellipse at 50% 0%,rgba(0,240,255,.08) 0%,transparent 60%),radial-gradient(ellipse at 80% 50%,rgba(168,85,247,.06) 0%,transparent 50%); }
+    input[type="range"] { -webkit-appearance:none; height:6px; background:linear-gradient(90deg,#00f0ff,#a855f7); border-radius:3px; outline:none; }
+    input[type="range"]::-webkit-slider-thumb { -webkit-appearance:none; width:20px; height:20px; border-radius:50%; background:#00f0ff; cursor:pointer; box-shadow:0 0 10px rgba(0,240,255,.6); }
+    .formula-box { background:linear-gradient(135deg,rgba(0,240,255,.08),rgba(168,85,247,.08)); border:1px solid rgba(0,240,255,.15); border-radius:12px; padding:16px 28px; display:inline-block; }
+    @keyframes pulse-dot { 0%,100%{transform:scale(1);opacity:1} 50%{transform:scale(1.3);opacity:.7} }
+    .pulse-dot { animation:pulse-dot 2s ease-in-out infinite; }
+    .input-glow:focus { box-shadow:0 0 0 2px rgba(0,240,255,.3),0 0 20px rgba(0,240,255,.1); }
+    .section-divider { height:1px; background:linear-gradient(90deg,transparent,rgba(0,240,255,.2),rgba(168,85,247,.2),transparent); }
+    .tab-active { background:rgba(0,240,255,.1); border-color:rgba(0,240,255,.5); color:#00f0ff; }
+    .tab-inactive { background:transparent; border-color:rgba(100,116,139,.3); color:#64748b; }
+    .btn-trade { transition:all .2s; }
+    .btn-trade:hover { transform:translateY(-1px); box-shadow:0 4px 20px rgba(0,240,255,.3); }
+    .btn-trade:active { transform:translateY(0); }
+    .btn-trade:disabled { opacity:.4; cursor:not-allowed; transform:none; box-shadow:none; }
+    .history-row { animation:fadeIn .3s ease; }
+    @keyframes fadeIn { from{opacity:0;transform:translateY(-8px)} to{opacity:1;transform:translateY(0)} }
+    .toast { animation:toastIn .3s ease,toastOut .3s ease 2s forwards; }
+    @keyframes toastIn { from{opacity:0;transform:translateY(-20px)} to{opacity:1;transform:translateY(0)} }
+    @keyframes toastOut { from{opacity:1} to{opacity:0} }
+    ::-webkit-scrollbar { width:6px; }
+    ::-webkit-scrollbar-track { background:rgba(0,0,0,.2); }
+    ::-webkit-scrollbar-thumb { background:rgba(0,240,255,.2); border-radius:3px; }
+  </style>
+  <script>
+    tailwind.config = { theme:{ extend:{ colors:{ 'neon-cyan':'#00f0ff','neon-purple':'#a855f7','neon-pink':'#ec4899','dark':{900:'#0a0a0f',800:'#0f0f19',700:'#141423',600:'#1a1a2e'} } } } }
+  </script>
+</head>
+<body class="grid-bg min-h-screen">
+
+  <!-- Toast 容器 -->
+  <div id="toastContainer" class="fixed top-6 right-6 z-50 space-y-2"></div>
+
+  <!-- ========== Hero Section ========== -->
+  <section class="hero-gradient relative overflow-hidden">
+    <div class="max-w-6xl mx-auto px-6 pt-20 pb-16 text-center relative z-10">
+      <div class="inline-flex items-center gap-2 px-4 py-1.5 rounded-full border border-neon-cyan/20 bg-neon-cyan/5 text-neon-cyan text-sm font-medium mb-8">
+        <i data-lucide="droplets" class="w-4 h-4"></i>
+        DeFi Core Mechanism
+      </div>
+      <h1 class="text-5xl md:text-6xl font-black mb-6 leading-tight">
+        <span class="text-white">AMM：</span><span class="glow-cyan text-neon-cyan">恒定乘积公式</span><span class="text-white">的灵魂</span>
+      </h1>
+      <p class="text-lg text-slate-400 max-w-2xl mx-auto mb-10 leading-relaxed">
+        自动做市商 (Automated Market Maker) 是 DeFi 的基石。<br/>
+        它用一条简洁的数学曲线，取代了传统金融中的订单簿和做市商。
+      </p>
+      <div class="formula-box">
+        <span class="text-3xl font-mono font-bold">
+          <span class="text-neon-cyan">x</span>
+          <span class="text-slate-400 mx-2">&middot;</span>
+          <span class="text-neon-purple">y</span>
+          <span class="text-slate-400 mx-2">=</span>
+          <span class="text-neon-pink">k</span>
+        </span>
+        <div class="text-sm text-slate-500 mt-2 font-mono">ETH_reserve &times; USDT_reserve = constant</div>
+      </div>
+      <div class="flex justify-center gap-12 mt-12 text-sm">
+        <div class="text-center"><div class="w-3 h-3 rounded-full bg-neon-cyan mx-auto mb-2 pulse-dot"></div><span class="text-neon-cyan font-mono font-bold">x</span><span class="text-slate-500 ml-1">= ETH 储备量</span></div>
+        <div class="text-center"><div class="w-3 h-3 rounded-full bg-neon-purple mx-auto mb-2 pulse-dot" style="animation-delay:.5s"></div><span class="text-neon-purple font-mono font-bold">y</span><span class="text-slate-500 ml-1">= USDT 储备量</span></div>
+        <div class="text-center"><div class="w-3 h-3 rounded-full bg-neon-pink mx-auto mb-2 pulse-dot" style="animation-delay:1s"></div><span class="text-neon-pink font-mono font-bold">k</span><span class="text-slate-500 ml-1">= 恒定乘积</span></div>
+      </div>
+    </div>
+  </section>
+
+  <div class="section-divider"></div>
+
+  <!-- ========== 钱包 & 池子状态栏 ========== -->
+  <section class="max-w-6xl mx-auto px-6 pt-12 pb-4">
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+      <!-- 我的钱包 -->
+      <div class="card rounded-2xl p-5 border-glow-green">
+        <div class="flex items-center gap-2 mb-3">
+          <i data-lucide="wallet" class="w-5 h-5 text-green-400"></i>
+          <h3 class="text-white font-bold">我的钱包</h3>
+          <button onclick="resetAll()" class="ml-auto text-xs px-3 py-1 rounded-lg border border-slate-700 text-slate-400 hover:text-white hover:border-slate-500 transition-all">
+            <i data-lucide="rotate-ccw" class="w-3 h-3 inline -mt-0.5"></i> 重置全部
+          </button>
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div class="bg-dark-800 rounded-xl p-3 text-center">
+            <div class="text-xs text-slate-500 mb-1">ETH 余额</div>
+            <div class="text-xl font-mono font-bold text-neon-cyan" id="walletETH">5.0000</div>
+          </div>
+          <div class="bg-dark-800 rounded-xl p-3 text-center">
+            <div class="text-xs text-slate-500 mb-1">USDT 余额</div>
+            <div class="text-xl font-mono font-bold text-neon-purple" id="walletUSDT">2000.00</div>
+          </div>
+        </div>
+      </div>
+      <!-- 池子状态 -->
+      <div class="card rounded-2xl p-5 border-glow">
+        <div class="flex items-center gap-2 mb-3">
+          <i data-lucide="database" class="w-5 h-5 text-neon-cyan"></i>
+          <h3 class="text-white font-bold">流动性池实时状态</h3>
+        </div>
+        <div class="grid grid-cols-3 gap-3">
+          <div class="bg-dark-800 rounded-xl p-3 text-center">
+            <div class="text-xs text-slate-500 mb-1">ETH (x)</div>
+            <div class="text-xl font-mono font-bold text-neon-cyan" id="poolX">10.0000</div>
+          </div>
+          <div class="bg-dark-800 rounded-xl p-3 text-center">
+            <div class="text-xs text-slate-500 mb-1">USDT (y)</div>
+            <div class="text-xl font-mono font-bold text-neon-purple" id="poolY">1000.00</div>
+          </div>
+          <div class="bg-dark-800 rounded-xl p-3 text-center">
+            <div class="text-xs text-slate-500 mb-1">k 值</div>
+            <div class="text-xl font-mono font-bold text-neon-pink" id="poolK">10000</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ========== Interactive Sandbox ========== -->
+  <section class="max-w-6xl mx-auto px-6 py-8" id="sandbox">
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-8">
+
+      <!-- 左侧：交易面板 -->
+      <div class="space-y-6">
+        <!-- 方向选择 -->
+        <div class="card rounded-2xl p-6 border-glow-purple">
+          <div class="flex items-center gap-2 mb-4">
+            <i data-lucide="arrow-right-left" class="w-5 h-5 text-neon-purple"></i>
+            <h3 class="text-white font-bold">Swap 交易</h3>
+          </div>
+
+          <!-- Tab 切换 -->
+          <div class="flex gap-2 mb-5">
+            <button id="tabBuy" onclick="setDirection('buy')" class="tab-active flex-1 py-2 rounded-lg border text-sm font-bold transition-all">
+              USDT -> ETH (买入)
+            </button>
+            <button id="tabSell" onclick="setDirection('sell')" class="tab-inactive flex-1 py-2 rounded-lg border text-sm font-bold transition-all">
+              ETH -> USDT (卖出)
+            </button>
+          </div>
+
+          <!-- 输入 -->
+          <label class="text-sm text-slate-400 block mb-2" id="inputLabel">输入你要投入的 USDT 数量</label>
+          <div class="relative mb-3">
+            <input type="number" id="inputAmount" value="100" min="0.0001" step="any"
+              class="input-glow w-full bg-dark-800 border border-slate-700 rounded-xl px-4 py-3 text-white font-mono text-lg focus:outline-none focus:border-neon-cyan/50 transition-all"
+              placeholder="输入数量" />
+            <span class="absolute right-4 top-1/2 -translate-y-1/2 text-slate-500 font-mono text-sm" id="inputUnit">USDT</span>
+          </div>
+          <input type="range" id="sliderAmount" value="100" min="1" max="1500" step="1" class="w-full mb-1" />
+          <div class="flex justify-between text-xs text-slate-600 font-mono mb-4">
+            <span id="sliderMin">1</span>
+            <span class="text-slate-500 cursor-pointer hover:text-slate-300" onclick="setMaxInput()">MAX</span>
+            <span id="sliderMax">1500</span>
+          </div>
+
+          <!-- 手续费说明 -->
+          <div class="bg-dark-800 rounded-xl p-3 flex items-center gap-3 mb-5 border border-dashed border-yellow-500/20">
+            <i data-lucide="percent" class="w-4 h-4 text-yellow-400 flex-shrink-0"></i>
+            <div class="text-xs">
+              <span class="text-yellow-400 font-bold">0.3% 手续费</span>
+              <span class="text-slate-500"> -- 手续费留在池中，使 k 值逐步增长，惠及 LP</span>
+            </div>
+          </div>
+
+          <!-- 预览数据 -->
+          <div class="space-y-2 mb-5">
+            <div class="flex justify-between items-center bg-dark-800 rounded-lg px-4 py-2.5">
+              <span class="text-xs text-slate-400">手续费扣除</span>
+              <span class="font-mono text-sm text-yellow-400" id="feeAmount">0.30</span>
+            </div>
+            <div class="flex justify-between items-center bg-dark-800 rounded-lg px-4 py-2.5">
+              <span class="text-xs text-slate-400">实际参与交换</span>
+              <span class="font-mono text-sm text-slate-300" id="effectiveAmount">99.70</span>
+            </div>
+            <div class="flex justify-between items-center bg-dark-800 rounded-lg px-4 py-2.5">
+              <span class="text-xs text-slate-400" id="receiveLabel">预计获得 ETH</span>
+              <span class="font-mono text-sm font-bold text-green-400" id="receiveAmount">0.9074</span>
+            </div>
+            <div class="flex justify-between items-center bg-dark-800 rounded-lg px-4 py-2.5">
+              <span class="text-xs text-slate-400">瞬时价格</span>
+              <span class="font-mono text-sm text-slate-300" id="previewSpot">100.00 USDT/ETH</span>
+            </div>
+            <div class="flex justify-between items-center bg-dark-800 rounded-lg px-4 py-2.5">
+              <span class="text-xs text-slate-400">执行价格</span>
+              <span class="font-mono text-sm text-yellow-400" id="previewExec">110.21 USDT/ETH</span>
+            </div>
+            <div class="flex justify-between items-center bg-dark-800 rounded-lg px-4 py-2.5">
+              <span class="text-xs text-slate-400">滑点</span>
+              <span class="font-mono text-sm text-neon-pink" id="previewSlippage">10.21%</span>
+            </div>
+          </div>
+
+          <!-- 交易按钮 -->
+          <button id="btnSwap" onclick="executeSwap()" class="btn-trade w-full py-3.5 rounded-xl font-bold text-lg bg-gradient-to-r from-neon-cyan to-neon-purple text-dark-900 transition-all">
+            确认交易
+          </button>
+          <p class="text-xs text-red-400 mt-2 hidden" id="errorMsg"></p>
+        </div>
+      </div>
+
+      <!-- 右侧：Chart.js 曲线图 -->
+      <div class="card rounded-2xl p-6 border-glow flex flex-col">
+        <div class="flex items-center gap-2 mb-4">
+          <i data-lucide="trending-up" class="w-5 h-5 text-neon-cyan"></i>
+          <h3 class="text-white font-bold">X-Y 恒定乘积曲线</h3>
+          <span class="ml-auto text-xs text-slate-500 font-mono">y = k / x</span>
+        </div>
+        <div class="flex-1 min-h-[420px] relative">
+          <canvas id="ammChart"></canvas>
+        </div>
+        <div class="flex items-center justify-center gap-6 mt-4 text-xs">
+          <div class="flex items-center gap-2"><span class="w-3 h-3 rounded-full bg-neon-cyan inline-block"></span><span class="text-slate-400">Current State</span></div>
+          <div class="flex items-center gap-2"><span class="w-3 h-3 rounded-full bg-neon-pink inline-block"></span><span class="text-slate-400">Preview State</span></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <div class="section-divider"></div>
+
+  <!-- ========== 交易历史 ========== -->
+  <section class="max-w-6xl mx-auto px-6 py-12">
+    <div class="flex items-center gap-2 mb-6">
+      <i data-lucide="scroll-text" class="w-5 h-5 text-neon-cyan"></i>
+      <h2 class="text-xl font-bold text-white">交易历史</h2>
+      <span class="ml-2 text-xs text-slate-500 font-mono" id="txCount">0 笔交易</span>
+    </div>
+    <div class="card rounded-2xl border-glow overflow-hidden">
+      <div class="overflow-x-auto max-h-[360px] overflow-y-auto">
+        <table class="w-full text-sm">
+          <thead class="sticky top-0 bg-dark-700 z-10">
+            <tr class="text-left text-xs text-slate-500 uppercase tracking-wider">
+              <th class="px-4 py-3">#</th>
+              <th class="px-4 py-3">方向</th>
+              <th class="px-4 py-3">投入</th>
+              <th class="px-4 py-3">手续费</th>
+              <th class="px-4 py-3">获得</th>
+              <th class="px-4 py-3">执行价格</th>
+              <th class="px-4 py-3">滑点</th>
+              <th class="px-4 py-3">交易后 k</th>
+            </tr>
+          </thead>
+          <tbody id="historyBody" class="divide-y divide-slate-800/50">
+            <tr><td colspan="8" class="px-4 py-8 text-center text-slate-600">暂无交易记录，去上面执行一笔 Swap 吧</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <div class="section-divider"></div>
+
+  <!-- ========== Step-by-Step Flow ========== -->
+  <section class="max-w-6xl mx-auto px-6 py-20">
+    <div class="text-center mb-12">
+      <h2 class="text-3xl font-bold text-white mb-3">一笔 Swap 如何完成（含手续费）</h2>
+      <p class="text-slate-400">以投入 <span class="text-neon-purple font-mono font-bold">500 USDT</span> 为例，0.3% 手续费</p>
+    </div>
+    <div class="grid grid-cols-1 md:grid-cols-4 gap-6">
+      <div class="card rounded-2xl p-6 border-glow group hover:border-neon-cyan/40 transition-all">
+        <div class="w-10 h-10 rounded-full bg-neon-cyan/10 border border-neon-cyan/30 flex items-center justify-center text-neon-cyan font-bold mb-4">1</div>
+        <h4 class="text-white font-bold mb-2">扣除手续费</h4>
+        <p class="text-sm text-slate-400 mb-3">0.3% 手续费留在池中</p>
+        <div class="bg-dark-800 rounded-lg p-3 font-mono text-xs space-y-1">
+          <div><span class="text-slate-500">手续费:</span> <span class="text-yellow-400">500 &times; 0.3% = <span class="text-white font-bold">1.5</span></span></div>
+          <div><span class="text-slate-500">实际交换:</span> <span class="text-neon-purple">500 - 1.5 = <span class="text-white font-bold">498.5</span></span></div>
+        </div>
+      </div>
+      <div class="card rounded-2xl p-6 border-glow group hover:border-neon-cyan/40 transition-all">
+        <div class="w-10 h-10 rounded-full bg-neon-cyan/10 border border-neon-cyan/30 flex items-center justify-center text-neon-cyan font-bold mb-4">2</div>
+        <h4 class="text-white font-bold mb-2">注入资金</h4>
+        <p class="text-sm text-slate-400 mb-3">实际参与交换的金额入池</p>
+        <div class="bg-dark-800 rounded-lg p-3 font-mono text-xs">
+          <div class="text-slate-500">新 USDT 储备 (y')</div>
+          <div class="text-neon-purple">1000 + 498.5 = <span class="text-white font-bold">1498.5</span></div>
+        </div>
+      </div>
+      <div class="card rounded-2xl p-6 border-glow group hover:border-neon-cyan/40 transition-all">
+        <div class="w-10 h-10 rounded-full bg-neon-cyan/10 border border-neon-cyan/30 flex items-center justify-center text-neon-cyan font-bold mb-4">3</div>
+        <h4 class="text-white font-bold mb-2">恒定乘积计算</h4>
+        <p class="text-sm text-slate-400 mb-3">用原始 k 计算新 ETH 储备</p>
+        <div class="bg-dark-800 rounded-lg p-3 font-mono text-xs">
+          <div class="text-slate-500">x' = k / y'</div>
+          <div class="text-neon-cyan">10000 / 1498.5 = <span class="text-white font-bold">6.6733</span></div>
+        </div>
+      </div>
+      <div class="card rounded-2xl p-6 border-glow group hover:border-neon-cyan/40 transition-all">
+        <div class="w-10 h-10 rounded-full bg-neon-pink/10 border border-neon-pink/30 flex items-center justify-center text-neon-pink font-bold mb-4">4</div>
+        <h4 class="text-white font-bold mb-2">资产发货 & k 增长</h4>
+        <p class="text-sm text-slate-400 mb-3">手续费使 k 略微增大</p>
+        <div class="bg-dark-800 rounded-lg p-3 font-mono text-xs space-y-1">
+          <div><span class="text-slate-500">获得 ETH:</span> <span class="text-green-400">10 - 6.6733 = <span class="text-white font-bold">3.3267</span></span></div>
+          <div><span class="text-slate-500">新 k:</span> <span class="text-neon-pink">6.6733 &times; 1500 = <span class="text-white font-bold">10010</span></span></div>
+          <div class="text-slate-600 text-[10px] mt-1">* 新y包含手续费1.5, 故k增长</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <div class="section-divider"></div>
+
+  <!-- ========== Price Analysis ========== -->
+  <section class="max-w-6xl mx-auto px-6 py-20">
+    <div class="text-center mb-12">
+      <h2 class="text-3xl font-bold text-white mb-3">价格分析：瞬时 vs 执行</h2>
+      <p class="text-slate-400">理解滑点与手续费的双重影响</p>
+    </div>
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-8">
+      <div class="card rounded-2xl p-8 border-glow">
+        <div class="flex items-center gap-3 mb-6">
+          <div class="w-12 h-12 rounded-xl bg-neon-cyan/10 flex items-center justify-center"><i data-lucide="zap" class="w-6 h-6 text-neon-cyan"></i></div>
+          <div><h3 class="text-white font-bold text-lg">瞬时价格 (Spot Price)</h3><p class="text-sm text-slate-500">交易前的理论价格</p></div>
+        </div>
+        <div class="formula-box text-center w-full mb-4">
+          <span class="font-mono text-xl"><span class="text-slate-400">P</span><span class="text-slate-600 mx-1">=</span><span class="text-neon-purple">y</span><span class="text-slate-600 mx-1">/</span><span class="text-neon-cyan">x</span></span>
+        </div>
+        <p class="text-sm text-slate-400 leading-relaxed">瞬时价格是交易量无限趋近于 0 时的理论价格。它是曲线在当前点的切线斜率。交易量越小，实际价格越接近瞬时价格。</p>
+      </div>
+      <div class="card rounded-2xl p-8 border-glow-purple">
+        <div class="flex items-center gap-3 mb-6">
+          <div class="w-12 h-12 rounded-xl bg-neon-purple/10 flex items-center justify-center"><i data-lucide="receipt" class="w-6 h-6 text-neon-purple"></i></div>
+          <div><h3 class="text-white font-bold text-lg">执行价格 (Execution Price)</h3><p class="text-sm text-slate-500">含手续费的实际均价</p></div>
+        </div>
+        <div class="formula-box text-center w-full mb-4">
+          <span class="font-mono text-xl"><span class="text-slate-400">P<sub>exec</sub></span><span class="text-slate-600 mx-1">=</span><span class="text-neon-purple">&Delta;y</span><span class="text-slate-600 mx-1">/</span><span class="text-neon-cyan">&Delta;x</span></span>
+        </div>
+        <p class="text-sm text-slate-400 leading-relaxed">执行价格 = 你投入的总金额 / 你实际获得的资产。它同时受到曲线滑点和 0.3% 手续费的影响，永远高于瞬时价格。</p>
+      </div>
+    </div>
+    <div class="card rounded-2xl p-6 border border-neon-pink/20 mt-8 text-center">
+      <div class="flex items-center justify-center gap-2 mb-3"><i data-lucide="alert-triangle" class="w-5 h-5 text-neon-pink"></i><span class="text-white font-bold">滑点 (Slippage)</span></div>
+      <div class="formula-box">
+        <span class="font-mono text-lg">
+          <span class="text-neon-pink">Slippage</span><span class="text-slate-600 mx-2">=</span>
+          <span class="text-slate-400">(P<sub>exec</sub> - P<sub>spot</sub>)</span><span class="text-slate-600 mx-1">/</span><span class="text-slate-400">P<sub>spot</sub></span><span class="text-slate-600 mx-2">&times;</span><span class="text-slate-400">100%</span>
+        </span>
+      </div>
+      <p class="text-sm text-slate-500 mt-3">滑点 = 曲线非线性影响 + 手续费影响。大额交易应分批执行以减少滑点。</p>
+    </div>
+  </section>
+
+  <div class="section-divider"></div>
+
+  <!-- ========== Bottom Summary ========== -->
+  <section class="max-w-6xl mx-auto px-6 py-20">
+    <div class="text-center mb-12">
+      <h2 class="text-3xl font-bold text-white mb-3">为什么 AMM 改变了一切</h2>
+      <p class="text-slate-400">恒定乘积公式的天才之处</p>
+    </div>
+    <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+      <div class="card rounded-2xl p-8 border-glow text-center group hover:border-neon-cyan/40 transition-all">
+        <div class="w-14 h-14 rounded-2xl bg-neon-cyan/10 flex items-center justify-center mx-auto mb-5"><i data-lucide="infinity" class="w-7 h-7 text-neon-cyan"></i></div>
+        <h4 class="text-white font-bold text-lg mb-3">永远买不空</h4>
+        <p class="text-sm text-slate-400 leading-relaxed">双曲线无限接近坐标轴但永不相交。无论买入多少，池子中始终会保留资产。价格会趋向无穷大，但数量永远 > 0。</p>
+      </div>
+      <div class="card rounded-2xl p-8 border-glow text-center group hover:border-neon-cyan/40 transition-all">
+        <div class="w-14 h-14 rounded-2xl bg-neon-purple/10 flex items-center justify-center mx-auto mb-5"><i data-lucide="bot" class="w-7 h-7 text-neon-purple"></i></div>
+        <h4 class="text-white font-bold text-lg mb-3">无需人工报价</h4>
+        <p class="text-sm text-slate-400 leading-relaxed">价格完全由数学公式和供需关系自动决定。不需要订单簿，不需要做市商。任何人都可以成为流动性提供者。</p>
+      </div>
+      <div class="card rounded-2xl p-8 border-glow text-center group hover:border-neon-cyan/40 transition-all">
+        <div class="w-14 h-14 rounded-2xl bg-neon-pink/10 flex items-center justify-center mx-auto mb-5"><i data-lucide="shield-check" class="w-7 h-7 text-neon-pink"></i></div>
+        <h4 class="text-white font-bold text-lg mb-3">手续费激励 LP</h4>
+        <p class="text-sm text-slate-400 leading-relaxed">每笔交易的 0.3% 手续费留在池中，使 k 值持续增长。流动性提供者通过提供资金赚取交易手续费收益。</p>
+      </div>
+    </div>
+  </section>
+
+  <footer class="border-t border-slate-800/50 py-8 text-center text-sm text-slate-600">
+    <p>AMM Visualizer &middot; Built for learning DeFi fundamentals</p>
+  </footer>
+
+  <!-- ========== Scripts ========== -->
+  <script>
+    // ===== 全局状态 =====
+    const FEE_RATE = 0.003; // 0.3%
+
+    const state = {
+      pool: { x: 10, y: 1000 },
+      wallet: { eth: 5, usdt: 2000 },
+      direction: 'buy', // buy = USDT->ETH, sell = ETH->USDT
+      history: [],
+    };
+
+    function getK() { return state.pool.x * state.pool.y; }
+    function getSpotPrice() { return state.pool.y / state.pool.x; } // USDT per ETH
+
+    // ===== 计算预览（不改变状态）=====
+    function preview(inputAmount) {
+      const amt = Math.max(0, inputAmount);
+      if (amt === 0) return null;
+
+      const fee = amt * FEE_RATE;
+      const effective = amt - fee;
+      const k = getK();
+
+      let newX, newY, received, spotPrice, execPrice, slippage;
+      spotPrice = getSpotPrice();
+
+      if (state.direction === 'buy') {
+        // USDT -> ETH
+        newY = state.pool.y + effective;
+        newX = k / newY;
+        received = state.pool.x - newX;
+        // 手续费留在y侧
+        newY += fee; // 最终池子y = pool.y + amt（全部USDT进入池子，包括手续费）
+        execPrice = amt / received; // 用户视角：花了多少USDT / 得了多少ETH
+        slippage = ((execPrice - spotPrice) / spotPrice) * 100;
+      } else {
+        // ETH -> USDT
+        newX = state.pool.x + effective;
+        newY = k / newX;
+        received = state.pool.y - newY;
+        newX += fee;
+        execPrice = received / amt; // 用户视角：得了多少USDT / 花了多少ETH (即每ETH换多少USDT的倒数比较)
+        // 滑点：瞬时价格表示 1 ETH = spotPrice USDT，执行价格 = received/amt
+        slippage = ((spotPrice - execPrice) / spotPrice) * 100;
+      }
+
+      return { fee, effective, received, newX, newY, spotPrice, execPrice, slippage, newK: newX * newY };
+    }
+
+    // ===== UI 更新 =====
+    function updatePoolUI() {
+      document.getElementById('poolX').textContent = state.pool.x.toFixed(4);
+      document.getElementById('poolY').textContent = state.pool.y.toFixed(2);
+      document.getElementById('poolK').textContent = getK().toFixed(2);
+      document.getElementById('walletETH').textContent = state.wallet.eth.toFixed(4);
+      document.getElementById('walletUSDT').textContent = state.wallet.usdt.toFixed(2);
+    }
+
+    function updatePreviewUI() {
+      const amt = parseFloat(document.getElementById('inputAmount').value) || 0;
+      const errEl = document.getElementById('errorMsg');
+      const btnEl = document.getElementById('btnSwap');
+      errEl.classList.add('hidden');
+      btnEl.disabled = false;
+
+      // 余额检查
+      if (state.direction === 'buy' && amt > state.wallet.usdt) {
+        errEl.textContent = 'USDT 余额不足';
+        errEl.classList.remove('hidden');
+        btnEl.disabled = true;
+      } else if (state.direction === 'sell' && amt > state.wallet.eth) {
+        errEl.textContent = 'ETH 余额不足';
+        errEl.classList.remove('hidden');
+        btnEl.disabled = true;
+      }
+
+      const p = preview(amt);
+      if (!p) {
+        document.getElementById('feeAmount').textContent = '0';
+        document.getElementById('effectiveAmount').textContent = '0';
+        document.getElementById('receiveAmount').textContent = '0';
+        document.getElementById('previewSpot').textContent = getSpotPrice().toFixed(2) + ' USDT/ETH';
+        document.getElementById('previewExec').textContent = '-';
+        document.getElementById('previewSlippage').textContent = '-';
+        return;
+      }
+
+      const unit = state.direction === 'buy' ? 'USDT' : 'ETH';
+      const outUnit = state.direction === 'buy' ? 'ETH' : 'USDT';
+      document.getElementById('feeAmount').textContent = p.fee.toFixed(4) + ' ' + unit;
+      document.getElementById('effectiveAmount').textContent = p.effective.toFixed(4) + ' ' + unit;
+      document.getElementById('receiveAmount').textContent = p.received.toFixed(4) + ' ' + outUnit;
+      document.getElementById('receiveLabel').textContent = '预计获得 ' + outUnit;
+      document.getElementById('previewSpot').textContent = p.spotPrice.toFixed(4) + ' USDT/ETH';
+      document.getElementById('previewExec').textContent = p.execPrice.toFixed(4) + ' USDT/ETH';
+
+      const slipEl = document.getElementById('previewSlippage');
+      slipEl.textContent = p.slippage.toFixed(2) + '%';
+      if (p.slippage < 3) slipEl.className = 'font-mono text-sm text-green-400';
+      else if (p.slippage < 15) slipEl.className = 'font-mono text-sm text-yellow-400';
+      else slipEl.className = 'font-mono text-sm text-neon-pink';
+
+      // 更新图表预览点
+      updateChart(state.pool.x, state.pool.y, p.newX, p.newY);
+    }
+
+    function setDirection(dir) {
+      state.direction = dir;
+      const tabBuy = document.getElementById('tabBuy');
+      const tabSell = document.getElementById('tabSell');
+      const inputLabel = document.getElementById('inputLabel');
+      const inputUnit = document.getElementById('inputUnit');
+
+      if (dir === 'buy') {
+        tabBuy.className = tabBuy.className.replace('tab-inactive','tab-active');
+        tabSell.className = tabSell.className.replace('tab-active','tab-inactive');
+        inputLabel.textContent = '输入你要投入的 USDT 数量';
+        inputUnit.textContent = 'USDT';
+        document.getElementById('sliderAmount').max = Math.floor(state.wallet.usdt);
+      } else {
+        tabSell.className = tabSell.className.replace('tab-inactive','tab-active');
+        tabBuy.className = tabBuy.className.replace('tab-active','tab-inactive');
+        inputLabel.textContent = '输入你要投入的 ETH 数量';
+        inputUnit.textContent = 'ETH';
+        document.getElementById('sliderAmount').max = Math.floor(state.wallet.eth * 100) / 100;
+      }
+      document.getElementById('inputAmount').value = '';
+      updatePreviewUI();
+    }
+
+    function setMaxInput() {
+      if (state.direction === 'buy') {
+        document.getElementById('inputAmount').value = state.wallet.usdt.toFixed(2);
+      } else {
+        document.getElementById('inputAmount').value = state.wallet.eth.toFixed(4);
+      }
+      document.getElementById('sliderAmount').value = document.getElementById('inputAmount').value;
+      updatePreviewUI();
+    }
+
+    // ===== 执行交易 =====
+    function executeSwap() {
+      const amt = parseFloat(document.getElementById('inputAmount').value) || 0;
+      if (amt <= 0) return;
+
+      // 余额检查
+      if (state.direction === 'buy' && amt > state.wallet.usdt) return showToast('USDT 余额不足', 'error');
+      if (state.direction === 'sell' && amt > state.wallet.eth) return showToast('ETH 余额不足', 'error');
+
+      const p = preview(amt);
+      if (!p || p.received <= 0) return showToast('交易金额过小', 'error');
+
+      // 更新钱包
+      if (state.direction === 'buy') {
+        state.wallet.usdt -= amt;
+        state.wallet.eth += p.received;
+      } else {
+        state.wallet.eth -= amt;
+        state.wallet.usdt += p.received;
+      }
+
+      // 更新池子（手续费留在池中，k 增长）
+      state.pool.x = p.newX;
+      state.pool.y = p.newY;
+
+      // 记录历史
+      const tx = {
+        id: state.history.length + 1,
+        direction: state.direction === 'buy' ? 'USDT->ETH' : 'ETH->USDT',
+        dirClass: state.direction === 'buy' ? 'text-green-400' : 'text-red-400',
+        input: amt,
+        inputUnit: state.direction === 'buy' ? 'USDT' : 'ETH',
+        fee: p.fee,
+        feeUnit: state.direction === 'buy' ? 'USDT' : 'ETH',
+        received: p.received,
+        receivedUnit: state.direction === 'buy' ? 'ETH' : 'USDT',
+        execPrice: p.execPrice,
+        slippage: p.slippage,
+        newK: getK(),
+      };
+      state.history.unshift(tx);
+      renderHistory();
+
+      // 刷新 UI
+      updatePoolUI();
+      rebuildCurve();
+      document.getElementById('inputAmount').value = '';
+      document.getElementById('sliderAmount').value = 0;
+      updatePreviewUI();
+
+      // 更新滑块范围
+      if (state.direction === 'buy') {
+        document.getElementById('sliderAmount').max = Math.floor(state.wallet.usdt);
+      } else {
+        document.getElementById('sliderAmount').max = Math.floor(state.wallet.eth * 100) / 100;
+      }
+
+      showToast(`交易成功：获得 ${p.received.toFixed(4)} ${tx.receivedUnit}`, 'success');
+    }
+
+    function renderHistory() {
+      const tbody = document.getElementById('historyBody');
+      document.getElementById('txCount').textContent = state.history.length + ' 笔交易';
+      if (state.history.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="8" class="px-4 py-8 text-center text-slate-600">暂无交易记录</td></tr>';
+        return;
+      }
+      tbody.innerHTML = state.history.map(tx => `
+        <tr class="history-row hover:bg-dark-700/50 transition-colors">
+          <td class="px-4 py-3 font-mono text-slate-500">${tx.id}</td>
+          <td class="px-4 py-3 font-mono font-bold ${tx.dirClass}">${tx.direction}</td>
+          <td class="px-4 py-3 font-mono">${tx.input.toFixed(4)} <span class="text-slate-500">${tx.inputUnit}</span></td>
+          <td class="px-4 py-3 font-mono text-yellow-400">${tx.fee.toFixed(4)} <span class="text-slate-500">${tx.feeUnit}</span></td>
+          <td class="px-4 py-3 font-mono text-green-400">${tx.received.toFixed(4)} <span class="text-slate-500">${tx.receivedUnit}</span></td>
+          <td class="px-4 py-3 font-mono text-slate-300">${tx.execPrice.toFixed(4)}</td>
+          <td class="px-4 py-3 font-mono ${tx.slippage < 3 ? 'text-green-400' : tx.slippage < 15 ? 'text-yellow-400' : 'text-neon-pink'}">${tx.slippage.toFixed(2)}%</td>
+          <td class="px-4 py-3 font-mono text-neon-pink">${tx.newK.toFixed(2)}</td>
+        </tr>
+      `).join('');
+    }
+
+    function resetAll() {
+      state.pool.x = 10;
+      state.pool.y = 1000;
+      state.wallet.eth = 5;
+      state.wallet.usdt = 2000;
+      state.history = [];
+      state.direction = 'buy';
+      setDirection('buy');
+      renderHistory();
+      updatePoolUI();
+      rebuildCurve();
+      updatePreviewUI();
+      showToast('已重置为初始状态', 'info');
+    }
+
+    // ===== Toast =====
+    function showToast(msg, type) {
+      const container = document.getElementById('toastContainer');
+      const colors = { success:'border-green-500 bg-green-500/10 text-green-400', error:'border-red-500 bg-red-500/10 text-red-400', info:'border-neon-cyan bg-neon-cyan/10 text-neon-cyan' };
+      const icons = { success:'check-circle', error:'x-circle', info:'info' };
+      const el = document.createElement('div');
+      el.className = `toast flex items-center gap-2 px-4 py-3 rounded-xl border ${colors[type]} text-sm font-medium`;
+      el.innerHTML = `<i data-lucide="${icons[type]}" class="w-4 h-4"></i>${msg}`;
+      container.appendChild(el);
+      lucide.createIcons({ nodes: [el] });
+      setTimeout(() => el.remove(), 2500);
+    }
+
+    // ===== Chart.js =====
+    let chart;
+    function buildCurveData() {
+      const k = getK();
+      const data = [];
+      const maxX = Math.max(state.pool.x * 3, 30);
+      for (let x = 0.5; x <= maxX; x += 0.2) {
+        data.push({ x, y: k / x });
+      }
+      return data;
+    }
+
+    function initChart() {
+      const ctx = document.getElementById('ammChart').getContext('2d');
+      chart = new Chart(ctx, {
+        type: 'scatter',
+        data: {
+          datasets: [
+            {
+              label: 'x * y = k',
+              data: buildCurveData(),
+              showLine: true,
+              borderColor: 'rgba(0,240,255,0.4)',
+              backgroundColor: 'rgba(0,240,255,0.02)',
+              fill: true,
+              borderWidth: 2,
+              pointRadius: 0,
+              tension: 0.4,
+            },
+            {
+              label: 'Current State',
+              data: [{ x: state.pool.x, y: state.pool.y }],
+              pointRadius: 10,
+              pointHoverRadius: 13,
+              pointBackgroundColor: '#00f0ff',
+              pointBorderColor: '#00f0ff',
+              pointBorderWidth: 2,
+              showLine: false,
+            },
+            {
+              label: 'Preview State',
+              data: [{ x: state.pool.x, y: state.pool.y }],
+              pointRadius: 10,
+              pointHoverRadius: 13,
+              pointBackgroundColor: '#ec4899',
+              pointBorderColor: '#ec4899',
+              pointBorderWidth: 2,
+              pointStyle: 'rectRot',
+              showLine: false,
+            },
+            {
+              label: 'Arrow',
+              data: [],
+              showLine: true,
+              borderColor: 'rgba(236,72,153,0.5)',
+              borderWidth: 2,
+              borderDash: [6, 4],
+              pointRadius: 0,
+            }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          animation: { duration: 200 },
+          scales: {
+            x: {
+              type: 'linear',
+              title: { display: true, text: 'ETH 储备 (x)', color: '#00f0ff', font: { family: 'JetBrains Mono', size: 12 } },
+              min: 0,
+              max: 30,
+              grid: { color: 'rgba(255,255,255,0.04)' },
+              ticks: { color: '#64748b', font: { family: 'JetBrains Mono', size: 10 } },
+              border: { color: 'rgba(255,255,255,0.1)' }
+            },
+            y: {
+              type: 'linear',
+              title: { display: true, text: 'USDT 储备 (y)', color: '#a855f7', font: { family: 'JetBrains Mono', size: 12 } },
+              min: 0,
+              max: 3000,
+              grid: { color: 'rgba(255,255,255,0.04)' },
+              ticks: { color: '#64748b', font: { family: 'JetBrains Mono', size: 10 } },
+              border: { color: 'rgba(255,255,255,0.1)' }
+            }
+          },
+          plugins: {
+            legend: { display: false },
+            tooltip: {
+              backgroundColor: 'rgba(10,10,15,0.95)',
+              borderColor: 'rgba(0,240,255,0.3)',
+              borderWidth: 1,
+              titleFont: { family: 'JetBrains Mono' },
+              bodyFont: { family: 'JetBrains Mono' },
+              callbacks: { label: ctx => `x: ${ctx.parsed.x.toFixed(2)} ETH, y: ${ctx.parsed.y.toFixed(2)} USDT` }
+            }
+          }
+        }
+      });
+    }
+
+    function updateChart(curX, curY, preX, preY) {
+      chart.data.datasets[1].data = [{ x: curX, y: curY }];
+      chart.data.datasets[2].data = [{ x: preX, y: preY }];
+      if (Math.abs(curX - preX) > 0.001 || Math.abs(curY - preY) > 0.001) {
+        chart.data.datasets[3].data = [{ x: curX, y: curY }, { x: preX, y: preY }];
+      } else {
+        chart.data.datasets[3].data = [];
+      }
+      // 动态范围
+      const allX = [curX, preX];
+      const allY = [curY, preY];
+      chart.options.scales.x.max = Math.max(30, Math.max(...allX) * 2);
+      chart.options.scales.y.max = Math.max(3000, Math.max(...allY) * 1.5);
+      chart.update();
+    }
+
+    function rebuildCurve() {
+      chart.data.datasets[0].data = buildCurveData();
+      chart.data.datasets[1].data = [{ x: state.pool.x, y: state.pool.y }];
+      chart.data.datasets[2].data = [{ x: state.pool.x, y: state.pool.y }];
+      chart.data.datasets[3].data = [];
+      chart.options.scales.x.max = Math.max(30, state.pool.x * 3);
+      chart.options.scales.y.max = Math.max(3000, state.pool.y * 1.5);
+      chart.update();
+    }
+
+    // ===== 事件绑定 =====
+    document.getElementById('inputAmount').addEventListener('input', function() {
+      const v = parseFloat(this.value) || 0;
+      document.getElementById('sliderAmount').value = v;
+      updatePreviewUI();
+    });
+    document.getElementById('sliderAmount').addEventListener('input', function() {
+      document.getElementById('inputAmount').value = this.value;
+      updatePreviewUI();
+    });
+
+    // ===== 初始化 =====
+    lucide.createIcons();
+    initChart();
+    updatePoolUI();
+    updatePreviewUI();
+  </script>
+</body>
+</html>
